@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Private AI (with Context & Chat Deletion)</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --sidebar-bg: #1a1a1a;
+            --chat-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #007acc;
+            --user-msg: #2b2b2b;
+            --ai-msg: #1e1e1e;
+            --error-color: #ff4444;
+            --active-item: #2a2a2a;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #sidebar {
+            width: 260px;
+            background-color: var(--sidebar-bg);
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s ease;
+            z-index: 10;
+        }
+
+        #sidebar-header {
+            padding: 15px;
+            border-bottom: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .main-btn {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        #history-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .history-item {
+            padding: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9rem;
+            color: #ccc;
+            gap: 10px;
+        }
+
+        .history-item:hover, .history-item.active {
+            background-color: var(--active-item);
+            color: white;
+        }
+
+        .chat-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex: 1;
+        }
+
+        .delete-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 2px 6px;
+            font-size: 0.9rem;
+            border-radius: 4px;
+            opacity: 0.4;
+            transition: opacity 0.2s, background-color 0.2s;
+        }
+
+        .history-item:hover .delete-btn {
+            opacity: 1;
+        }
+
+        #main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: var(--bg-color);
+        }
+
+        header {
+            background-color: var(--chat-bg);
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #333;
+        }
+
+        #menu-toggle {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.4rem;
+            cursor: pointer;
+            display: none;
+        }
+
+        #status-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex: 1;
+        }
+
+        #status {
+            font-size: 0.85rem;
+            color: #00ffcc;
+            font-weight: 500;
+        }
+
+        #device-badge {
+            font-size: 0.7rem;
+            color: #888;
+            margin-top: 2px;
+        }
+
+        #progress-bar-container {
+            width: 60%;
+            height: 6px;
+            background-color: #333;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+
+        #progress-bar {
+            width: 0%;
+            height: 100%;
+            background-color: var(--accent-color);
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .user { background-color: var(--user-msg); align-self: flex-end; border-bottom-right-radius: 4px; }
+        .ai { background-color: var(--ai-msg); align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #333; }
+
+        #input-container {
+            display: flex;
+            padding: 16px;
+            background-color: var(--chat-bg);
+            border-top: 1px solid #333;
+            gap: 12px;
+            align-items: flex-end;
+            box-shadow: 0 -4px 10px rgba(0, 0, 0, 0.3);
+            padding-bottom: calc(16px + env(safe-area-inset-bottom));
+        }
+
+        textarea {
+            flex: 1;
+            background-color: #262626;
+            border: 2px solid #444;
+            border-radius: 24px;
+            color: #fff;
+            padding: 12px 16px;
+            resize: none;
+            height: 24px;
+            max-height: 120px;
+            font-family: inherit;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+            overflow-y: auto;
+        }
+
+        textarea:focus {
+            border-color: var(--accent-color);
+        }
+
+        .action-btn {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 46px;
+            height: 46px;
+            cursor: pointer;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        #stop-btn {
+            background-color: #aa3333;
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            #sidebar {
+                position: absolute;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                transform: translateX(-100%);
+            }
+            #sidebar.open { transform: translateX(0); }
+            #menu-toggle { display: block; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <button class="main-btn" id="new-chat-btn">+ New chat</button>
+        </div>
+        <div id="history-list"></div>
+    </div>
+
+    <div id="main-content">
+        <header>
+            <button id="menu-toggle">☰</button>
+            <div id="status-container">
+                <div id="status">Verifying Engine...</div>
+                <div id="device-badge"></div>
+                <div id="progress-bar-container"><div id="progress-bar"></div></div>
+            </div>
+        </header>
+
+        <div id="chat-container"></div>
+
+        <div id="input-container">
+            <textarea id="user-input" placeholder="Loading engine..." disabled rows="1"></textarea>
+            <button id="send-btn" class="action-btn" disabled>➔</button>
+            <button id="stop-btn" class="action-btn">✕</button>
+        </div>
+    </div>
+
+    <script type="module">
+        const statusDiv = document.getElementById("status");
+        const deviceBadge = document.getElementById("device-badge");
+        const progressBar = document.getElementById("progress-bar");
+        const chatContainer = document.getElementById("chat-container");
+        const userInput = document.getElementById("user-input");
+        const sendBtn = document.getElementById("send-btn");
+        const stopBtn = document.getElementById("stop-btn");
+        const historyList = document.getElementById("history-list");
+        const newChatBtn = document.getElementById("new-chat-btn");
+        const menuToggle = document.getElementById("menu-toggle");
+        const sidebar = document.getElementById("sidebar");
+
+        const CONTEXT_LIMIT = 10; // how many recent messages to feed the model
+
+        let chats = {};
+        let currentChatId = null;
+        let activeAiMessage = null;
+        let worker;
+
+        try {
+            chats = JSON.parse(localStorage.getItem("ai_chats")) || {};
+            currentChatId = localStorage.getItem("active_chat_id") || null;
+        } catch (e) {
+            console.warn("localStorage unavailable or corrupted, starting fresh.", e);
+            chats = {};
+            currentChatId = null;
+        }
+
+        menuToggle.addEventListener("click", () => sidebar.classList.toggle("open"));
+
+        // Auto-grow textarea
+        userInput.addEventListener("input", () => {
+            userInput.style.height = "24px";
+            userInput.style.height = Math.min(userInput.scrollHeight, 120) + "px";
+        });
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem("ai_chats", JSON.stringify(chats));
+                localStorage.setItem("active_chat_id", currentChatId);
+            } catch (e) {
+                console.warn("Failed to save chat history (storage full or blocked).", e);
+            }
+        }
+
+        function renderHistoryMenu() {
+            historyList.innerHTML = "";
+            Object.keys(chats).reverse().forEach(id => {
+                const item = document.createElement("div");
+                item.classList.add("history-item");
+                if (id === currentChatId) item.classList.add("active");
+
+                const titleSpan = document.createElement("span");
+                titleSpan.classList.add("chat-title");
+                titleSpan.innerText = chats[id].title || "Empty Chat";
+                titleSpan.onclick = () => switchChat(id);
+
+                const delBtn = document.createElement("button");
+                delBtn.classList.add("delete-btn");
+                delBtn.innerText = "🗑️";
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    deleteChat(id);
+                };
+
+                item.appendChild(titleSpan);
+                item.appendChild(delBtn);
+                historyList.appendChild(item);
+            });
+        }
+
+        function deleteChat(id) {
+            delete chats[id];
+            if (currentChatId === id) {
+                const remainingIds = Object.keys(chats);
+                currentChatId = remainingIds.length > 0 ? remainingIds[remainingIds.length - 1] : null;
+            }
+            saveToStorage();
+            renderHistoryMenu();
+            loadActiveChatMessages();
+        }
+
+        function switchChat(id) {
+            currentChatId = id;
+            sidebar.classList.remove("open");
+            saveToStorage();
+            renderHistoryMenu();
+            loadActiveChatMessages();
+        }
+
+        function loadActiveChatMessages() {
+            chatContainer.innerHTML = "";
+            if (!currentChatId || !chats[currentChatId]) {
+                chatContainer.innerHTML = `<div class="message ai">Welcome! Start a conversation thread below. All history is fully saved locally.</div>`;
+                return;
+            }
+            chats[currentChatId].messages.forEach(msg => {
+                appendMessageUI(msg.text, msg.sender);
+            });
+        }
+
+        newChatBtn.addEventListener("click", () => {
+            const id = "chat_" + Date.now();
+            chats[id] = { title: "New Conversation", messages: [] };
+            switchChat(id);
+        });
+
+        function appendMessageUI(text, sender) {
+            const msg = document.createElement("div");
+            msg.classList.add("message", sender);
+            msg.innerText = text;
+            chatContainer.appendChild(msg);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            return msg;
+        }
+
+        function endGenerationUI(finalNote) {
+            if (activeAiMessage && finalNote) {
+                activeAiMessage.innerText = (activeAiMessage.innerText || "") + `\n[${finalNote}]`;
+                if (currentChatId && chats[currentChatId]) {
+                    chats[currentChatId].messages.push({ sender: "ai", text: activeAiMessage.innerText });
+                    saveToStorage();
+                }
+            }
+            activeAiMessage = null;
+            userInput.disabled = false;
+            sendBtn.disabled = false;
+            sendBtn.style.display = "flex";
+            stopBtn.style.display = "none";
+        }
+
+        stopBtn.addEventListener("click", () => {
+            worker.postMessage({ type: "INTERRUPT" });
+            endGenerationUI("Stopped.");
+        });
+
+        // Worker: loads model, detects WebGPU vs WASM, generates responses
+        const workerCode = `
+            import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+            env.allowLocalModels = false;
+            let generator = null;
+            let interrupted = false;
+
+            async function detectDevice() {
+                if (typeof navigator !== 'undefined' && navigator.gpu) {
+                    try {
+                        const adapter = await navigator.gpu.requestAdapter();
+                        if (adapter) return 'webgpu';
+                    } catch (e) { /* fall through to wasm */ }
+                }
+                return 'wasm';
+            }
+
+            self.onmessage = async (e) => {
+                const { type, messages } = e.data;
+                if (type === "INIT") {
+                    try {
+                        const deviceType = await detectDevice();
+                        self.postMessage({ type: "DEVICE", device: deviceType });
+                        generator = await pipeline('text-generation', 'Xenova/Qwen2.5-0.5B-Instruct', {
+                            quantized: true,
+                            device: deviceType,
+                            progress_callback: (data) => {
+                                if (data.status === 'progress') {
+                                    self.postMessage({ type: "PROGRESS", progress: (data.loaded / data.total) });
+                                }
+                            }
+                        });
+                        self.postMessage({ type: "READY" });
+                    } catch (err) {
+                        self.postMessage({ type: "ERROR", error: err.message });
+                    }
+                }
+                if (type === "INTERRUPT") {
+                    interrupted = true;
+                }
+                if (type === "GENERATE") {
+                    try {
+                        interrupted = false;
+                        let chatInput = "<|im_start|>system\\nYou are a helpful assistant.<|im_end|>\\n";
+                        messages.forEach(msg => {
+                            const role = msg.sender === "user" ? "user" : "assistant";
+                            chatInput += \`<|im_start|>\${role}\\n\${msg.text}<|im_end|>\\n\`;
+                        });
+                        chatInput += "<|im_start|>assistant\\n";
+
+                        await generator(chatInput, {
+                            max_new_tokens: 256,
+                            temperature: 0.4,
+                            do_sample: true,
+                            stop_sequence: ["<|im_end|>", "<|endoftext|>"],
+                            callback_function: (tokens) => {
+                                if (interrupted) {
+                                    throw new Error("Generation interrupted by user");
+                                }
+                                const lastTokenId = tokens[0].output_token_ids[tokens[0].output_token_ids.length - 1];
+                                const textChunk = generator.tokenizer.decode([lastTokenId], { skip_special_tokens: true });
+                                self.postMessage({ type: "CHUNK", text: textChunk });
+                            }
+                        });
+                        if (!interrupted) {
+                            self.postMessage({ type: "DONE" });
+                        }
+                    } catch (err) {
+                        if (err.message !== "Generation interrupted by user") {
+                            self.postMessage({ type: "GENERATION_ERROR", error: err.message });
+                        }
+                    }
+                }
+            };
+        `;
+
+        const blob = new Blob([workerCode], { type: "application/javascript" });
+        worker = new Worker(URL.createObjectURL(blob), { type: "module" });
+
+        worker.onmessage = (e) => {
+            const { type, text, progress, error, device } = e.data;
+
+            if (type === "DEVICE") {
+                deviceBadge.innerText = device === "webgpu" ? "⚡ GPU accelerated" : "🐢 CPU mode (slower)";
+            }
+            if (type === "PROGRESS") {
+                statusDiv.innerText = "Downloading engine assets...";
+                progressBar.style.width = `${Math.round(progress * 100)}%`;
+            }
+            if (type === "READY") {
+                statusDiv.innerText = "Local Engine Ready";
+                document.getElementById("progress-bar-container").style.display = "none";
+                userInput.placeholder = "Type a message...";
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+            }
+            if (type === "CHUNK") {
+                if (activeAiMessage) {
+                    activeAiMessage.innerText += text;
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                }
+            }
+            if (type === "DONE") {
+                if (currentChatId && chats[currentChatId]) {
+                    chats[currentChatId].messages.push({ sender: "ai", text: activeAiMessage.innerText });
+                    saveToStorage();
+                }
+                endGenerationUI(null);
+            }
+            if (type === "ERROR") {
+                statusDiv.innerText = "Init failed: " + error;
+            }
+            if (type === "GENERATION_ERROR") {
+                endGenerationUI("Runtime Error");
+            }
+        };
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            if (!currentChatId) {
+                currentChatId = "chat_" + Date.now();
+                chats[currentChatId] = { title: text.substring(0, 24), messages: [] };
+            } else if (chats[currentChatId].title === "New Conversation") {
+                chats[currentChatId].title = text.substring(0, 24);
+            }
+
+            chats[currentChatId].messages.push({ sender: "user", text });
+            appendMessageUI(text, "user");
+
+            userInput.value = "";
+            userInput.style.height = "24px";
+            userInput.disabled = true;
+            sendBtn.disabled = true;
+            sendBtn.style.display = "none";
+            stopBtn.style.display = "flex";
+
+            activeAiMessage = appendMessageUI("", "ai");
+            renderHistoryMenu();
+            saveToStorage();
+
+            // Only send the most recent messages to keep generation fast
+            const recentMessages = chats[currentChatId].messages.slice(-CONTEXT_LIMIT);
+            worker.postMessage({ type: "GENERATE", messages: recentMessages });
+        }
+
+        sendBtn.addEventListener("click", sendMessage);
+        userInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        renderHistoryMenu();
+        loadActiveChatMessages();
+        worker.postMessage({ type: "INIT" });
+    </script>
+</body>
+</html>
